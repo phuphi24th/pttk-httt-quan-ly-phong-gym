@@ -9,7 +9,7 @@ from pathlib import Path
 from lxml import etree
 
 SRC_DOCX = Path(r"C:\Users\Admin\.gemini\antigravity\brain\70611ae1-d716-48a4-a17e-5772927807e5\.user_uploaded\media_1798119644627_7c862460.docx")
-OUT_DOCX = Path(r"C:\Users\Admin\.gemini\antigravity\scratch\pttk-httt-quan-ly-phong-gym\2452010016_DoPhuPhi_PTTK_HTTT_QuanLyPhongGym_v2.docx")
+OUT_DOCX = Path(r"C:\Users\Admin\.gemini\antigravity\scratch\pttk-httt-quan-ly-phong-gym\2452010016_DoPhuPhi_PTTK_HTTT_QuanLyPhongGym_v3.docx")
 TMP_DOCX = Path(r"C:\Users\Admin\.gemini\antigravity\scratch\pttk-httt-quan-ly-phong-gym\2452010016_DoPhuPhi_PTTK_HTTT_QuanLyPhongGym.tmp.docx")
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -50,6 +50,58 @@ def patch_document_xml(xml_bytes: bytes) -> bytes:
             found.append(txt)
     print("Added outlineLvl=0 to front-matter titles:", found)
     assert set(found) == FRONT_TITLES, f"Missing front-matter titles: {FRONT_TITLES - set(found)}"
+
+    # Convert standalone hard page-break paragraphs into pageBreakBefore on the next paragraph
+    # and strip empty spacer paragraphs immediately preceding them to eliminate blank pages.
+    body = root.find(f"{W}body")
+    children = list(body)
+    removed_breaks = 0
+    removed_spacers = 0
+
+    def is_empty_spacer(el):
+        if el.tag != f"{W}p":
+            return False
+        if el.xpath(".//w:t[string-length(normalize-space(.))>0]", namespaces={"w": W_NS}):
+            return False
+        if el.xpath(".//w:drawing | .//w:pict | .//w:object | .//w:sectPr | .//w:bookmarkStart | .//w:br", namespaces={"w": W_NS}):
+            return False
+        return True
+
+    def is_standalone_page_break(el):
+        if el.tag != f"{W}p":
+            return False
+        if not el.xpath(".//w:br[@w:type='page']", namespaces={"w": W_NS}):
+            return False
+        if el.xpath(".//w:t[string-length(normalize-space(.))>0]", namespaces={"w": W_NS}):
+            return False
+        if el.xpath(".//w:drawing | .//w:pict | .//w:object | .//w:sectPr | .//w:bookmarkStart", namespaces={"w": W_NS}):
+            return False
+        return True
+
+    for idx, el in enumerate(children):
+        if el.getparent() is None:
+            continue
+        if is_standalone_page_break(el):
+            # Find next paragraph sibling
+            nxt = el.getnext()
+            while nxt is not None and nxt.tag == f"{W}p" and is_empty_spacer(nxt):
+                to_del = nxt
+                nxt = nxt.getnext()
+                body.remove(to_del)
+                removed_spacers += 1
+            if nxt is not None and nxt.tag == f"{W}p":
+                pPr = ensure_child(nxt, "pPr")
+                ensure_child(pPr, "pageBreakBefore")
+                # Remove empty spacer immediately before the break (e.g., after a table/callout)
+                prev = el.getprevious()
+                while prev is not None and is_empty_spacer(prev):
+                    p_del = prev
+                    prev = prev.getprevious()
+                    body.remove(p_del)
+                    removed_spacers += 1
+                body.remove(el)
+                removed_breaks += 1
+    print(f"Converted {removed_breaks} standalone hard page breaks to pageBreakBefore; removed {removed_spacers} empty spacers.")
     return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 
 
