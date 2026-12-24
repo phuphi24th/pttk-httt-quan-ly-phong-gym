@@ -9,7 +9,7 @@ from pathlib import Path
 from lxml import etree
 
 SRC_DOCX = Path(r"C:\Users\Admin\.gemini\antigravity\brain\70611ae1-d716-48a4-a17e-5772927807e5\.user_uploaded\media_1798119644627_7c862460.docx")
-OUT_DOCX = Path(r"C:\Users\Admin\.gemini\antigravity\scratch\pttk-httt-quan-ly-phong-gym\2452010016_DoPhuPhi_PTTK_HTTT_QuanLyPhongGym_v3.docx")
+OUT_DOCX = Path(r"C:\Users\Admin\.gemini\antigravity\scratch\pttk-httt-quan-ly-phong-gym\2452010016_DoPhuPhi_PTTK_HTTT_QuanLyPhongGym_v4.docx")
 TMP_DOCX = Path(r"C:\Users\Admin\.gemini\antigravity\scratch\pttk-httt-quan-ly-phong-gym\2452010016_DoPhuPhi_PTTK_HTTT_QuanLyPhongGym.tmp.docx")
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -63,7 +63,7 @@ def patch_document_xml(xml_bytes: bytes) -> bytes:
             return False
         if el.xpath(".//w:t[string-length(normalize-space(.))>0]", namespaces={"w": W_NS}):
             return False
-        if el.xpath(".//w:drawing | .//w:pict | .//w:object | .//w:sectPr | .//w:bookmarkStart | .//w:br", namespaces={"w": W_NS}):
+        if el.xpath(".//w:drawing | .//w:pict | .//w:object | .//w:sectPr | .//w:bookmarkStart | .//w:br | .//w:fldChar | .//w:instrText", namespaces={"w": W_NS}):
             return False
         return True
 
@@ -74,7 +74,7 @@ def patch_document_xml(xml_bytes: bytes) -> bytes:
             return False
         if el.xpath(".//w:t[string-length(normalize-space(.))>0]", namespaces={"w": W_NS}):
             return False
-        if el.xpath(".//w:drawing | .//w:pict | .//w:object | .//w:sectPr | .//w:bookmarkStart", namespaces={"w": W_NS}):
+        if el.xpath(".//w:drawing | .//w:pict | .//w:object | .//w:sectPr | .//w:bookmarkStart | .//w:fldChar | .//w:instrText", namespaces={"w": W_NS}):
             return False
         return True
 
