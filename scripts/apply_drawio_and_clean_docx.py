@@ -16,7 +16,7 @@ ROOT = Path(r"C:\Users\Admin\.gemini\antigravity\scratch\pttk-httt-quan-ly-phong
 PNG_DIR = ROOT / "assets" / "diagrams_drawio"
 MOCKUP_DIR = ROOT / "assets" / "mockups"
 SRC_DOCX = ROOT / "2452010016_DoPhuPhi_PTTK_HTTT_QuanLyPhongGym_v4.docx"
-OUT_DOCX = ROOT / "2452010016_DoPhuPhi_PTTK_HTTT_QuanLyPhongGym_Final_v2.docx"
+OUT_DOCX = ROOT / "2452010016_DoPhuPhi_PTTK_HTTT_QuanLyPhongGym_Final_v3.docx"
 
 DIAGRAM_MAP = {
     "Hình 2.1:": "hinh_2_1_bfd.png",

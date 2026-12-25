@@ -977,76 +977,140 @@ def gen_activity_giahan():
 # 14. HINH 2.14: Sequence Diagram (BCE)
 # ============================================================
 def gen_sequence_datlop():
-    W, H = 1320, 880
-    d = DrawioDoc("hinh_2_14_sequence_datlop", W, H, "BIỂU ĐỒ TUẦN TỰ (SEQUENCE DIAGRAM) – ĐẶT LỚP CÓ HÀNG CHỜ & TỰ ĐỘNG ĐÔN NGƯỜI")
+    W, H = 1340, 1240
+    d = DrawioDoc(
+        "hinh_2_14_sequence_datlop", W, H,
+        "BIỂU ĐỒ TUẦN TỰ (SEQUENCE DIAGRAM) – ĐẶT LỚP CÓ HÀNG CHỜ & TỰ ĐỘNG ĐÔN NGƯỜI",
+    )
 
-    # Background alt / opt combined fragments FIRST (behind lifelines & messages)
-    def frame(x, y, w, h, tag: str, guard: str, fill, stroke, gcolor):
-        d.vertex(x, y, w, h, "", f"rounded=1;arcSize=2;fillColor={fill};strokeColor={stroke};strokeWidth=1.4;")
-        d.vertex(x, y, 64, 24, f"<b>{tag}</b>", f"rounded=0;html=1;fillColor={stroke};strokeColor={stroke};fontFamily=Segoe UI;fontSize=11;fontColor={WHITE};align=center;verticalAlign=middle;")
-        d.vertex(x + 74, y + 2, 460, 22, f"<b>{esc(guard)}</b>", f"text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Segoe UI;fontSize=10.5;fontColor={gcolor};")
-
-    frame(52, 286, 1216, 304, "alt", "[Đang bị khóa vi phạm / Gói không hợp lệ]", "none", NAVY, ROSE_TX)
-    d.vertex(52, 372, 1216, 1, "", f"line;strokeColor={NAVY};dashed=1;strokeWidth=1.2;")
-    d.vertex(66, 376, 220, 20, f"<b style='color:{SKY};'>[Đủ điều kiện đặt lớp]</b>", f"text;html=1;strokeColor=none;fillColor=none;align=left;fontFamily=Segoe UI;fontSize=10.5;")
-
-    frame(78, 400, 1164, 178, "alt", "[Còn chỗ trống (siSoHienTai < siSoToiDa)]", "none", SKY, SKY)
-    d.vertex(78, 478, 1164, 1, "", f"line;strokeColor={SKY};dashed=1;strokeWidth=1.1;")
-    d.vertex(92, 482, 260, 20, f"<b style='color:{AMBER_TX};'>[Lớp đã đầy → Xếp vào hàng chờ]</b>", f"text;html=1;strokeColor=none;fillColor=none;align=left;fontFamily=Segoe UI;fontSize=10.2;")
-
-    frame(52, 608, 1216, 206, "opt", "[Khi có hội viên khác hủy chỗ trước giờ học]", PALE_SKY, NAVY, NAVY)
-
-    objs = [
-        (106, "«Actor»", ":Hội viên", ICE, NAVY),
-        (316, "«Boundary»", ":GiaoDienDatLop", PALE_SKY, NAVY),
-        (552, "«Control»", ":DieuKhienDatLop", ICE, SKY),
-        (786, "«Entity»", ":BuoiHoc", AMBER_BG, AMBER_BD),
-        (1006, "«Entity»", ":DatCho", AMBER_BG, AMBER_BD),
-        (1210, "«Control»", ":DichVuThongBao", ICE, SKY),
-    ]
-    col_x = [o[0] for o in objs]
-    hdr_ids, bot_ids = {}, {}
-    for cx, stereo, nm, fill, bd in objs:
-        hdr_ids[cx] = d.vertex(
-            cx - 80, 62, 160, 56, f"<i style='font-size:9.5px;color:{SLATE};'>{stereo}</i><br><u><b>{esc(nm)}</b></u>",
-            f"rounded=1;arcSize=14;whiteSpace=wrap;html=1;fillColor={fill};strokeColor={bd};strokeWidth=1.6;"
-            f"fontFamily=Segoe UI;fontSize=11;fontColor={DARK};",
+    def seq_frame(x, y, w, h, tag: str):
+        d.vertex(x, y, w, h, "", f"rounded=1;arcSize=1.5;fillColor={WHITE};strokeColor={NAVY};strokeWidth=1.5;")
+        d.vertex(
+            x, y, 56, 26, f"<b>{tag}</b>",
+            f"rounded=0;html=1;fillColor={NAVY};strokeColor={NAVY};fontFamily=Segoe UI;fontSize=12;fontColor={WHITE};align=center;verticalAlign=middle;",
         )
-        bot_ids[cx] = d.vertex(cx - 10, 832, 20, 8, "", f"rounded=0;fillColor={bd};strokeColor={bd};")
-        d.edge(hdr_ids[cx], bot_ids[cx], "", f"html=1;strokeColor=#64748B;strokeWidth=1.2;dashed=1;dashPattern=6 5;endArrow=none;", exit_xy=(0.5, 1), entry_xy=(0.5, 0))
 
-    msgs = [
-        (106, 316, 174, "1. Chọn buổi học &amp; bấm Đặt chỗ", False, NAVY),
-        (316, 552, 204, "2. yeuCauDatLop(maHV, maBuoi)", False, NAVY),
-        (552, 786, 234, "3. kiemTraDieuKien(maHV, maBuoi)", False, NAVY),
-        (786, 552, 266, "4. ketQua(hopLe, siSoConLai)", True, SKY),
-        (552, 316, 330, "5a. baoLoi('Không đủ điều kiện đặt lớp')", True, ROSE_BD),
-        (316, 106, 356, "5b. Hiển thị lý do từ chối", True, ROSE_BD),
-        (552, 1006, 438, "6a. taoDatCho(trangThai = 'Đã đặt')", False, SKY),
-        (1006, 316, 464, "6b. xacNhanDatCho(maDat)", True, SKY),
-        (552, 1006, 518, "7a. taoHangCho(trangThai = 'Hàng chờ', stt)", False, AMBER_BD),
-        (552, 1210, 542, "7b. guiThongBao(maHV, 'Đã vào hàng chờ #N')", False, AMBER_BD),
-        (316, 106, 566, "7c. Hiển thị số thứ tự hàng chờ", True, AMBER_BD),
-        (106, 316, 658, "8. Hủy đặt chỗ buổi học", False, NAVY),
-        (316, 552, 686, "9. huyDatCho(maDat) → donHangCho(maBuoi)", False, NAVY),
-        (552, 1006, 718, "10. layNguoiDauHangCho() &amp; doiTrangThai('Đã đặt')", False, SKY),
-        (1006, 552, 746, "11. maHVDuocDon", True, SKY),
-        (552, 1210, 774, "12. guiThongBao('Bạn đã được đôn lên lớp!')", False, SKY),
-        (1210, 106, 800, "13. Thông báo xác nhận tự động", True, SKY),
+    # 1. Combined fragments drawn FIRST (behind lifelines, bars, and messages)
+    # Single flat 3-branch alt frame (replaces cluttered nested alt-inside-alt)
+    seq_frame(36, 354, 1268, 434, "alt")
+    d.vertex(36, 478, 1268, 1, "", "line;strokeColor=#94A3B8;dashed=1;dashPattern=6 5;strokeWidth=1.2;")
+    d.vertex(36, 612, 1268, 1, "", "line;strokeColor=#94A3B8;dashed=1;dashPattern=6 5;strokeWidth=1.2;")
+
+    # Generous 38px gap separating Phase 1 (Đặt lớp) from Phase 2 (Hủy chỗ & Đôn người)
+    seq_frame(36, 826, 1268, 338, "opt")
+
+    # 2. Six well-spaced UML lifelines
+    objs = [
+        ("HV", 115, "«Actor»", ":Hội viên", "#F1F5F9", "#334155"),
+        ("GD", 345, "«Boundary»", ":GiaoDienDatLop", "#EFF6FF", NAVY),
+        ("DK", 585, "«Control»", ":DieuKhienDatLop", ICE, SKY),
+        ("BH", 815, "«Entity»", ":BuoiHoc", "#FFFBEB", AMBER_BD),
+        ("DC", 1030, "«Entity»", ":DatCho", "#FFFBEB", AMBER_BD),
+        ("TB", 1230, "«Control»", ":DichVuThongBao", ICE, SKY),
     ]
-    # Per-endpoint slim activation bar anchors (glues every message horizontally!)
-    anchors = {}
-    for x1, x2, y, _, _, _ in msgs:
-        for cx in (x1, x2):
-            key = (cx, y)
-            if key not in anchors:
-                fill = ICE if cx in (106, 552, 1210) else (PALE_SKY if cx == 316 else AMBER_BG)
-                anchors[key] = d.vertex(cx - 6, y - 8, 12, 16, "", f"rounded=0;fillColor={fill};strokeColor={SLATE};strokeWidth=1.1;")
-    for x1, x2, y, lbl, dashed, col in msgs:
-        st = flow_style(col, dashed=dashed, arrow="open" if dashed else "block", fill_arrow=not dashed, width=1.5, fs=10)
-        ex = (1, 0.5) if x2 > x1 else (0, 0.5)
-        en = (0, 0.5) if x2 > x1 else (1, 0.5)
-        d.edge(anchors[(x1, y)], anchors[(x2, y)], lbl, st, exit_xy=ex, entry_xy=en, label_offset=(0, -10))
+    col_x = {k: cx for k, cx, _, _, _, _ in objs}
+    col_style = {k: (fill, bd) for k, _, _, _, fill, bd in objs}
+
+    hdr_ids, bot_ids = {}, {}
+    for key, cx, stereo, nm, fill, bd in objs:
+        hdr_ids[key] = d.vertex(
+            cx - 86, 64, 172, 56,
+            f"<i style='font-size:10.5px;color:{SLATE};'>{stereo}</i><br><u><b>{esc(nm)}</b></u>",
+            f"rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor={fill};strokeColor={bd};strokeWidth=1.7;"
+            f"fontFamily=Segoe UI;fontSize=12.5;fontColor={DARK};",
+        )
+        bot_ids[key] = d.vertex(cx - 12, 1182, 24, 7, "", f"rounded=0;fillColor={bd};strokeColor={bd};")
+        d.edge(
+            hdr_ids[key], bot_ids[key], "",
+            "html=1;strokeColor=#94A3B8;strokeWidth=1.3;dashed=1;dashPattern=6 5;endArrow=none;",
+            exit_xy=(0.5, 1), entry_xy=(0.5, 0),
+        )
+
+    # 3. Continuous slim UML activation bars (14px wide, glued endpoints)
+    bar_specs = [
+        ("HV1", "HV", 156, 772),
+        ("GD1", "GD", 156, 772),
+        ("DK1", "DK", 200, 732),
+        ("BH1", "BH", 252, 326),
+        ("DC1", "DC", 524, 596),
+        ("DC2", "DC", 654, 692),
+        ("TB1", "TB", 696, 736),
+        ("HV2", "HV", 874, 1150),
+        ("GD2", "GD", 874, 956),
+        ("DK2", "DK", 924, 1108),
+        ("DC3", "DC", 978, 1052),
+        ("TB2", "TB", 1076, 1150),
+    ]
+    bars = {}
+    for bkey, col_key, y1, y2 in bar_specs:
+        cx = col_x[col_key]
+        fill, bd = col_style[col_key]
+        cid = d.vertex(
+            cx - 7, y1, 14, y2 - y1, "",
+            f"rounded=1;arcSize=8;fillColor={fill};strokeColor={bd};strokeWidth=1.25;",
+        )
+        bars[bkey] = (cid, cx, y1, y2 - y1)
+
+    # 3b. Guard condition pills drawn IN FRONT of activation bars so text is 100% unobstructed
+    for gx, gy, gw, gtxt, pbg, pbd, ptx in (
+        (104, 359, 444, "[Không đủ điều kiện: Đang khóa vi phạm / Gói không hợp lệ]", "#FEF2F2", "#FCA5A5", ROSE_TX),
+        (56, 486, 466, "[Đủ điều kiện & Còn chỗ trống (siSoHienTai < siSoToiDa)]", ICE, "#93C5FD", NAVY),
+        (56, 620, 404, "[Đủ điều kiện & Lớp đã đầy → Xếp vào hàng chờ]", AMBER_BG, "#FCD34D", AMBER_TX),
+        (104, 831, 380, "[Khi có hội viên khác hủy chỗ trước giờ học]", "#EFF6FF", "#93C5FD", NAVY),
+    ):
+        d.vertex(
+            gx, gy, gw, 24, f"<b>{esc(gtxt)}</b>",
+            f"rounded=1;arcSize=40;html=1;fillColor={pbg};strokeColor={pbd};strokeWidth=1.1;"
+            f"align=center;verticalAlign=middle;fontFamily=Segoe UI;fontSize=11;fontColor={ptx};spacingLeft=10;spacingRight=10;",
+        )
+
+    # 4. All 17 messages (steps 1–13) with opaque white label halos & exact horizontal anchoring
+    msgs = [
+        ("HV1", "GD1", 172, "1. Chọn buổi học &amp; bấm Đặt chỗ", False, NAVY, (0, -12)),
+        ("GD1", "DK1", 218, "2. yeuCauDatLop(maHV, maBuoi)", False, NAVY, (0, -12)),
+        ("DK1", "BH1", 266, "3. kiemTraDieuKien(maHV, maBuoi)", False, NAVY, (0, -12)),
+        ("BH1", "DK1", 312, "4. ketQua(hopLe, siSoConLai)", True, BLUE, (0, -12)),
+        # Branch 1: invalid
+        ("DK1", "GD1", 414, "5a. baoLoi('Không đủ điều kiện đặt lớp')", True, ROSE_BD, (0, -12)),
+        ("GD1", "HV1", 456, "5b. Hiển thị lý do từ chối", True, ROSE_BD, (0, -12)),
+        # Branch 2: seat available
+        ("DK1", "DC1", 540, "6a. taoDatCho(trangThai = 'Đã đặt')", False, NAVY, (0, -12)),
+        ("DC1", "GD1", 584, "6b. xacNhanDatCho(maDat)", True, BLUE, (0, -12)),
+        # Branch 3: class full -> waitlist
+        ("DK1", "DC2", 672, "7a. taoHangCho(trangThai = 'Hàng chờ', stt)", False, "#B45309", (0, -12)),
+        ("DK1", "TB1", 714, "7b. guiThongBao(maHV, 'Đã vào hàng chờ #N')", False, "#B45309", (0, -12)),
+        ("GD1", "HV1", 758, "7c. Hiển thị số thứ tự hàng chờ", True, "#B45309", (0, -12)),
+        # Opt: cancellation & automatic waitlist promotion
+        ("HV2", "GD2", 892, "8. Hủy đặt chỗ buổi học", False, NAVY, (0, -12)),
+        ("GD2", "DK2", 944, "9. huyDatCho(maDat)<br>→ donHangCho(maBuoi)", False, NAVY, (0, -19)),
+        ("DK2", "DC3", 994, "10. layNguoiDauHangCho() &amp; doiTrangThai('Đã đặt')", False, NAVY, (0, -12)),
+        ("DC3", "DK2", 1040, "11. maHVDuocDon", True, BLUE, (0, -12)),
+        ("DK2", "TB2", 1090, "12. guiThongBao('Bạn đã được đôn lên lớp!')", False, NAVY, (0, -12)),
+        ("TB2", "HV2", 1136, "13. Thông báo xác nhận tự động", True, BLUE, (0, -12)),
+    ]
+    for src_k, dst_k, y, lbl, dashed, col, off in msgs:
+        sid, sx, sy, sh = bars[src_k]
+        did, dx, dy, dh = bars[dst_k]
+        ex = (1, round((y - sy) / sh, 4)) if dx > sx else (0, round((y - sy) / sh, 4))
+        en = (0, round((y - dy) / dh, 4)) if dx > sx else (1, round((y - dy) / dh, 4))
+        dash_css = "dashed=1;dashPattern=6 4;" if dashed else ""
+        arrow_css = "endArrow=open;endSize=8;" if dashed else "endArrow=block;endFill=1;endSize=8;"
+        st = (
+            f"html=1;strokeColor={col};strokeWidth=1.6;{dash_css}{arrow_css}"
+            f"fontFamily=Segoe UI;fontSize=12;fontColor={col};fontStyle=0;"
+            f"labelBackgroundColor={WHITE};labelBorderColor=none;labelPadding=2;"
+            f"align=center;verticalAlign=middle;"
+        )
+        d.edge(sid, did, lbl, st, exit_xy=ex, entry_xy=en, label_offset=off)
+
+    # 5. Clean legend bar
+    d.vertex(
+        40, 1198, 1260, 26,
+        "<b>Chú giải:</b> &nbsp; Mũi tên nét liền = Gọi đồng bộ &nbsp;•&nbsp; Mũi tên nét đứt = Phản hồi / Thông báo "
+        "&nbsp;•&nbsp; Khung <b>alt</b> = Rẽ nhánh điều kiện &nbsp;•&nbsp; Khung <b>opt</b> = Tự động kích hoạt khi có hủy chỗ",
+        f"text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;"
+        f"fontFamily=Segoe UI;fontSize=11;fontColor={SLATE};",
+    )
     return d.save()
 
 
