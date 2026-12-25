@@ -15,7 +15,7 @@ from PIL import Image
 ROOT = Path(r"C:\Users\Admin\.gemini\antigravity\scratch\pttk-httt-quan-ly-phong-gym")
 PNG_DIR = ROOT / "assets" / "diagrams_drawio"
 SRC_DOCX = ROOT / "2452010016_DoPhuPhi_PTTK_HTTT_QuanLyPhongGym_v4.docx"
-OUT_DOCX = ROOT / "2452010016_DoPhuPhi_PTTK_HTTT_QuanLyPhongGym_DrawIO.docx"
+OUT_DOCX = ROOT / "2452010016_DoPhuPhi_PTTK_HTTT_QuanLyPhongGym_Final.docx"
 
 DIAGRAM_MAP = {
     "Hình 2.1:": "hinh_2_1_bfd.png",
@@ -40,9 +40,13 @@ DIAGRAM_MAP = {
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
 WP_NS = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
+HYP_REL_TYPE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"
 W = f"{{{W_NS}}}"
 A = f"{{{A_NS}}}"
 WP = f"{{{WP_NS}}}"
+R = f"{{{R_NS}}}"
 NS = {"w": W_NS, "a": A_NS, "wp": WP_NS}
 
 COLOR_MAP = {
@@ -219,6 +223,114 @@ def fix_header_footer_tabs(xml_root, is_header: bool):
         print(f"  Converted {'header' if is_header else 'footer'} to clean 2-col table (9072 dxa)")
 
 
+def embed_reference_links_in_text(doc_xml, rels_xml) -> int:
+    """Embed external URLs directly onto italic reference titles and left-align Ref_1..Ref_15."""
+    max_id = 0
+    for rel in rels_xml:
+        rid = rel.get("Id", "")
+        m = re.fullmatch(r"rId(\d+)", rid)
+        if m:
+            max_id = max(max_id, int(m.group(1)))
+    next_id = max_id + 1
+
+    rel_tag = f"{{{REL_NS}}}Relationship" if rels_xml.tag.startswith(f"{{{REL_NS}}}") else "Relationship"
+    converted = 0
+
+    for p in doc_xml.iter(f"{W}p"):
+        bms = [bm.get(f"{W}name", "") for bm in p.iter(f"{W}bookmarkStart")]
+        ref_bms = [name for name in bms if re.fullmatch(r"Ref_\d+", name)]
+        if not ref_bms:
+            continue
+
+        # Left-align all reference paragraphs to eliminate justified stretching
+        pPr = p.find(f"{W}pPr")
+        if pPr is None:
+            pPr = etree.Element(f"{W}pPr")
+            p.insert(0, pPr)
+        jc = pPr.find(f"{W}jc")
+        if jc is None:
+            jc = etree.SubElement(pPr, f"{W}jc")
+        jc.set(f"{W}val", "left")
+
+        # Extract external HYPERLINK field URL if present (Ref_2..Ref_15)
+        url = None
+        for it in p.iter(f"{W}instrText"):
+            m = re.search(r'HYPERLINK\s+"(https?://[^"]+)"', it.text or "")
+            if m:
+                url = m.group(1)
+                break
+        if not url:
+            continue
+
+        children = list(p)
+        title_idx = None
+        title_text = ""
+        for idx, ch in enumerate(children):
+            if ch.tag != f"{W}r":
+                continue
+            rPr = ch.find(f"{W}rPr")
+            if rPr is not None and rPr.find(f"{W}i") is not None:
+                txt = "".join(t.text or "" for t in ch.findall(f"{W}t")).strip()
+                if txt:
+                    title_idx = idx
+                    title_text = txt
+                    break
+        assert title_idx is not None, f"Could not find italic title run in {ref_bms[0]}"
+
+        # Remove italic title, ', truy cập tại: ', and field-code URL runs
+        for ch in children[title_idx:]:
+            p.remove(ch)
+
+        # Register external hyperlink relationship
+        rid = f"rId{next_id}"
+        next_id += 1
+        rel_el = etree.SubElement(rels_xml, rel_tag)
+        rel_el.set("Id", rid)
+        rel_el.set("Type", HYP_REL_TYPE)
+        rel_el.set("Target", url)
+        rel_el.set("TargetMode", "External")
+
+        # Build blue underlined italic clickable title hyperlink
+        hyp = etree.SubElement(p, f"{W}hyperlink")
+        hyp.set(f"{R}id", rid)
+        hyp.set(f"{W}history", "1")
+        hr = etree.SubElement(hyp, f"{W}r")
+        hrPr = etree.SubElement(hr, f"{W}rPr")
+        hrFonts = etree.SubElement(hrPr, f"{W}rFonts")
+        for fa in ("ascii", "hAnsi", "eastAsia", "cs"):
+            hrFonts.set(f"{W}{fa}", "Times New Roman")
+        etree.SubElement(hrPr, f"{W}i")
+        hcol = etree.SubElement(hrPr, f"{W}color")
+        hcol.set(f"{W}val", "0563C1")
+        hsz = etree.SubElement(hrPr, f"{W}sz")
+        hsz.set(f"{W}val", "25")
+        hszCs = etree.SubElement(hrPr, f"{W}szCs")
+        hszCs.set(f"{W}val", "25")
+        hu = etree.SubElement(hrPr, f"{W}u")
+        hu.set(f"{W}val", "single")
+        ht = etree.SubElement(hr, f"{W}t")
+        ht.text = title_text
+
+        # Trailing black period outside hyperlink
+        pr = etree.SubElement(p, f"{W}r")
+        prPr = etree.SubElement(pr, f"{W}rPr")
+        prFonts = etree.SubElement(prPr, f"{W}rFonts")
+        for fa in ("ascii", "hAnsi", "eastAsia", "cs"):
+            prFonts.set(f"{W}{fa}", "Times New Roman")
+        psz = etree.SubElement(prPr, f"{W}sz")
+        psz.set(f"{W}val", "25")
+        pszCs = etree.SubElement(prPr, f"{W}szCs")
+        pszCs.set(f"{W}val", "25")
+        pt = etree.SubElement(pr, f"{W}t")
+        pt.text = "."
+
+        converted += 1
+        print(f"  Embedded link {ref_bms[0]:6s} -> {title_text[:55]}...")
+
+    assert converted == 14, f"Expected 14 embedded external links, got {converted}"
+    return converted
+
+
 def main():
     assert SRC_DOCX.exists(), f"Missing source: {SRC_DOCX}"
     for k, fn in DIAGRAM_MAP.items():
@@ -278,8 +390,15 @@ def main():
         n_recolored = recolor_xml_element(doc_xml)
         print(f"  Recolored {n_recolored} XML color attributes (green -> Navy/Ice-Blue)")
 
-        # 4. Build updated XML parts (including header3.xml, footer3.xml, styles.xml)
-        override_parts = {"word/document.xml": etree.tostring(doc_xml, xml_declaration=True, encoding="UTF-8", standalone=True)}
+        # 3b. Embed all 14 external reference URLs directly into italic titles & left-align Ref_1..Ref_15
+        n_refs = embed_reference_links_in_text(doc_xml, rels_xml)
+        print(f"  Embedded {n_refs} external reference links into anchor text (left-aligned Ref_1..Ref_15)")
+
+        # 4. Build updated XML parts (including rels, header3.xml, footer3.xml, styles.xml)
+        override_parts = {
+            "word/document.xml": etree.tostring(doc_xml, xml_declaration=True, encoding="UTF-8", standalone=True),
+            "word/_rels/document.xml.rels": etree.tostring(rels_xml, xml_declaration=True, encoding="UTF-8", standalone=True),
+        }
         for part_name in zin.namelist():
             if re.match(r"word/(header|footer)\d+\.xml$", part_name) or part_name == "word/styles.xml":
                 px = etree.fromstring(zin.read(part_name))
