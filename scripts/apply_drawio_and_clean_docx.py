@@ -14,8 +14,9 @@ from PIL import Image
 
 ROOT = Path(r"C:\Users\Admin\.gemini\antigravity\scratch\pttk-httt-quan-ly-phong-gym")
 PNG_DIR = ROOT / "assets" / "diagrams_drawio"
+MOCKUP_DIR = ROOT / "assets" / "mockups"
 SRC_DOCX = ROOT / "2452010016_DoPhuPhi_PTTK_HTTT_QuanLyPhongGym_v4.docx"
-OUT_DOCX = ROOT / "2452010016_DoPhuPhi_PTTK_HTTT_QuanLyPhongGym_Final.docx"
+OUT_DOCX = ROOT / "2452010016_DoPhuPhi_PTTK_HTTT_QuanLyPhongGym_Final_v2.docx"
 
 DIAGRAM_MAP = {
     "Hình 2.1:": "hinh_2_1_bfd.png",
@@ -35,6 +36,21 @@ DIAGRAM_MAP = {
     "Hình 2.15:": "hinh_2_15_class_diagram.png",
     "Hình 2.16:": "hinh_2_16_state_goitap.png",
     "Hình 2.17:": "hinh_2_17_db_schema.png",
+}
+
+MOCKUP_MAP = {
+    "Hình 2.18:": "ui_2_5_1_dang_nhap.png",
+    "Hình 2.19:": "ui_2_5_2_trang_chu.png",
+    "Hình 2.20:": "ui_2_5_3_quan_ly_goi_tap.png",
+    "Hình 2.21:": "ui_2_5_4_quan_ly_hoi_vien.png",
+    "Hình 2.22:": "ui_2_5_5_dang_ky_thanh_toan.png",
+    "Hình 2.23:": "ui_2_5_6_checkin_diem_danh.png",
+    "Hình 2.24:": "ui_2_5_7_gia_han_bao_luu_dat_cho.png",
+    "Hình 2.25:": "ui_2_5_8_quan_ly_vi_pham.png",
+    "Hình 2.26:": "ui_2_5_9_tra_cuu.png",
+    "Hình 2.27:": "ui_2_5_10_thong_ke_bao_cao.png",
+    "Hình 2.28:": "ui_2_5_11_tai_khoan_phan_quyen.png",
+    "Hình 2.29:": "ui_2_5_12_lop_hoc_hlv.png",
 }
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -223,8 +239,147 @@ def fix_header_footer_tabs(xml_root, is_header: bool):
         print(f"  Converted {'header' if is_header else 'footer'} to clean 2-col table (9072 dxa)")
 
 
+def _set_run_black_no_underline(r, bold=False, italic=False, sz="25", preserve_existing_bi=False):
+    rPr = r.find(f"{W}rPr")
+    if rPr is None:
+        rPr = etree.Element(f"{W}rPr")
+        r.insert(0, rPr)
+    # Remove Hyperlink character style so Word/WPS cannot restore blue/underline
+    rStyle = rPr.find(f"{W}rStyle")
+    if rStyle is not None and (rStyle.get(f"{W}val") or "").lower() in ("hyperlink", "followedhyperlink"):
+        rPr.remove(rStyle)
+    rFonts = rPr.find(f"{W}rFonts")
+    if rFonts is None:
+        rFonts = etree.SubElement(rPr, f"{W}rFonts")
+    for fa in ("ascii", "hAnsi", "eastAsia", "cs"):
+        rFonts.set(f"{W}{fa}", "Times New Roman")
+    if not preserve_existing_bi:
+        b_el = rPr.find(f"{W}b")
+        if bold and b_el is None:
+            etree.SubElement(rPr, f"{W}b")
+        elif not bold and b_el is not None:
+            rPr.remove(b_el)
+        i_el = rPr.find(f"{W}i")
+        if italic and i_el is None:
+            etree.SubElement(rPr, f"{W}i")
+        elif not italic and i_el is not None:
+            rPr.remove(i_el)
+    col = rPr.find(f"{W}color")
+    if col is None:
+        col = etree.SubElement(rPr, f"{W}color")
+    col.set(f"{W}val", "000000")
+    u = rPr.find(f"{W}u")
+    if u is None:
+        u = etree.SubElement(rPr, f"{W}u")
+    u.set(f"{W}val", "none")
+    if sz is not None:
+        sz_el = rPr.find(f"{W}sz")
+        if sz_el is None:
+            sz_el = etree.SubElement(rPr, f"{W}sz")
+        sz_el.set(f"{W}val", sz)
+        szCs_el = rPr.find(f"{W}szCs")
+        if szCs_el is None:
+            szCs_el = etree.SubElement(rPr, f"{W}szCs")
+        szCs_el.set(f"{W}val", sz)
+
+
+def remove_ch1_intro_paragraph(doc_xml) -> int:
+    """Remove the intro paragraph immediately under CHƯƠNG 1. CƠ SỞ LÝ THUYẾT (Image 1)."""
+    body = doc_xml.find(f"{W}body")
+    removed = 0
+    for p in list(body.findall(f"{W}p")):
+        txt = "".join(t.text or "" for t in p.iter(f"{W}t")).strip()
+        if txt.startswith("Trước khi đi vào phân tích bài toán cụ thể của phòng tập FitCore Gym & Fitness"):
+            body.remove(p)
+            removed += 1
+            print(f"  Removed Ch1 intro paragraph: {txt[:65]}...")
+    assert removed == 1, f"Expected to remove 1 Ch1 intro paragraph, removed {removed}"
+    return removed
+
+
+def style_body_internal_ref_links_black(doc_xml) -> int:
+    """Keep all body [k] -> Ref_k internal hyperlinks active, black (#000000), and non-underlined."""
+    styled_links = 0
+    for p in doc_xml.iter(f"{W}p"):
+        # Skip bibliography definition paragraphs themselves
+        if any(re.fullmatch(r"Ref_\d+", bm.get(f"{W}name", "")) for bm in p.iter(f"{W}bookmarkStart")):
+            continue
+
+        # 1. Native <w:hyperlink w:anchor="Ref_k">
+        for h in p.iter(f"{W}hyperlink"):
+            anc = h.get(f"{W}anchor", "")
+            if re.fullmatch(r"Ref_\d+", anc):
+                for r in h.findall(f"{W}r"):
+                    _set_run_black_no_underline(r, sz=None, preserve_existing_bi=True)
+                styled_links += 1
+
+        # 2. Field-code HYPERLINK \l "Ref_k"
+        children = list(p)
+        in_field = False
+        is_ref_field = False
+        in_display = False
+        instr_buf = []
+        for ch in children:
+            if ch.tag != f"{W}r":
+                continue
+            fc = ch.find(f"{W}fldChar")
+            if fc is not None:
+                ftype = fc.get(f"{W}fldCharType")
+                if ftype == "begin":
+                    in_field = True
+                    is_ref_field = False
+                    in_display = False
+                    instr_buf = []
+                elif ftype == "separate" and in_field:
+                    joined = "".join(instr_buf)
+                    if re.search(r'HYPERLINK\s+\\l\s+"Ref_\d+"', joined):
+                        is_ref_field = True
+                        in_display = True
+                elif ftype == "end" and in_field:
+                    if is_ref_field:
+                        _set_run_black_no_underline(ch, sz=None, preserve_existing_bi=True)
+                        styled_links += 1
+                    in_field = False
+                    is_ref_field = False
+                    in_display = False
+                    instr_buf = []
+                continue
+            if in_field and not in_display:
+                for it in ch.findall(f"{W}instrText"):
+                    if it.text:
+                        instr_buf.append(it.text)
+            elif in_field and in_display and is_ref_field:
+                _set_run_black_no_underline(ch, sz=None, preserve_existing_bi=True)
+
+    print(f"  Styled {styled_links} body internal [k] -> Ref_k links (black #000000, no underline)")
+    return styled_links
+
+
 def embed_reference_links_in_text(doc_xml, rels_xml) -> int:
-    """Embed external URLs directly onto italic reference titles and left-align Ref_1..Ref_15."""
+    """Wrap the ENTIRE line of Ref_2..Ref_15 in a single external black non-underlined hyperlink,
+    sync Ref_1 to black non-underlined, left-align Ref_1..Ref_15, and update the intro note.
+    """
+    # Update intro paragraph right under TÀI LIỆU THAM KHẢO
+    intro_updated = 0
+    new_intro = (
+        "Tất cả các tài liệu tham khảo dưới đây đều đã được trích dẫn tương ứng ngay trong thân bài "
+        "bằng ký hiệu liên kết nội bộ [k] (nhấn Ctrl + Click vào [k] để nhảy xuống mục nguồn, "
+        "nhấn trực tiếp vào dòng tài liệu tham khảo để mở trang gốc):"
+    )
+    for p in doc_xml.iter(f"{W}p"):
+        txt = "".join(t.text or "" for t in p.iter(f"{W}t")).strip()
+        if txt.startswith("Tất cả các tài liệu tham khảo dưới đây"):
+            pPr = p.find(f"{W}pPr")
+            for ch in list(p):
+                if ch is not pPr:
+                    p.remove(ch)
+            rr = etree.SubElement(p, f"{W}r")
+            _set_run_black_no_underline(rr, bold=False, italic=True, sz="25")
+            tt = etree.SubElement(rr, f"{W}t")
+            tt.text = new_intro
+            intro_updated += 1
+    print(f"  Updated TÀI LIỆU THAM KHẢO intro paragraph: {intro_updated}")
+
     max_id = 0
     for rel in rels_xml:
         rid = rel.get("Id", "")
@@ -237,10 +392,15 @@ def embed_reference_links_in_text(doc_xml, rels_xml) -> int:
     converted = 0
 
     for p in doc_xml.iter(f"{W}p"):
-        bms = [bm.get(f"{W}name", "") for bm in p.iter(f"{W}bookmarkStart")]
-        ref_bms = [name for name in bms if re.fullmatch(r"Ref_\d+", name)]
-        if not ref_bms:
+        ref_bm_el = None
+        for bm in p.iter(f"{W}bookmarkStart"):
+            if re.fullmatch(r"Ref_\d+", bm.get(f"{W}name", "")):
+                ref_bm_el = bm
+                break
+        if ref_bm_el is None:
             continue
+        bm_name = ref_bm_el.get(f"{W}name")
+        bm_id = ref_bm_el.get(f"{W}id")
 
         # Left-align all reference paragraphs to eliminate justified stretching
         pPr = p.find(f"{W}pPr")
@@ -259,27 +419,50 @@ def embed_reference_links_in_text(doc_xml, rels_xml) -> int:
             if m:
                 url = m.group(1)
                 break
+
         if not url:
+            # Internal reference (Ref_1): sync all runs to black #000000, no underline
+            for r in p.findall(f"{W}r"):
+                _set_run_black_no_underline(r, sz="25", preserve_existing_bi=True)
+            print(f"  Synced internal {bm_name:6s} -> black #000000, no underline")
             continue
 
-        children = list(p)
-        title_idx = None
+        # Parse [k] prefix, author/org text, and italic title from v4.docx runs
+        num_text = ""
+        author_text = ""
         title_text = ""
-        for idx, ch in enumerate(children):
+        stage = 0  # 0=num, 1=author, 2=title
+        for ch in list(p):
             if ch.tag != f"{W}r":
                 continue
+            if ch.find(f"{W}fldChar") is not None or ch.find(f"{W}instrText") is not None:
+                break
             rPr = ch.find(f"{W}rPr")
-            if rPr is not None and rPr.find(f"{W}i") is not None:
-                txt = "".join(t.text or "" for t in ch.findall(f"{W}t")).strip()
-                if txt:
-                    title_idx = idx
-                    title_text = txt
-                    break
-        assert title_idx is not None, f"Could not find italic title run in {ref_bms[0]}"
+            t_txt = "".join(t.text or "" for t in ch.findall(f"{W}t"))
+            if not t_txt:
+                continue
+            is_italic = rPr is not None and rPr.find(f"{W}i") is not None
+            if stage == 0:
+                num_text = t_txt
+                stage = 1
+            elif stage == 1 and not is_italic:
+                author_text += t_txt
+            elif is_italic:
+                title_text += t_txt
+                stage = 2
+            elif stage == 2:
+                # Hit ", truy cập tại: "
+                break
 
-        # Remove italic title, ', truy cập tại: ', and field-code URL runs
-        for ch in children[title_idx:]:
-            p.remove(ch)
+        title_text = title_text.strip()
+        assert num_text and author_text and title_text, (
+            f"Incomplete parse for {bm_name}: num={num_text!r}, author={author_text!r}, title={title_text!r}"
+        )
+
+        # Clear all children except pPr
+        for ch in list(p):
+            if ch is not pPr:
+                p.remove(ch)
 
         # Register external hyperlink relationship
         rid = f"rId{next_id}"
@@ -290,44 +473,36 @@ def embed_reference_links_in_text(doc_xml, rels_xml) -> int:
         rel_el.set("Target", url)
         rel_el.set("TargetMode", "External")
 
-        # Build blue underlined italic clickable title hyperlink
+        # Bookmark wrapping entire hyperlinked reference line
+        bm_s = etree.SubElement(p, f"{W}bookmarkStart")
+        bm_s.set(f"{W}id", bm_id)
+        bm_s.set(f"{W}name", bm_name)
+
         hyp = etree.SubElement(p, f"{W}hyperlink")
         hyp.set(f"{R}id", rid)
         hyp.set(f"{W}history", "1")
-        hr = etree.SubElement(hyp, f"{W}r")
-        hrPr = etree.SubElement(hr, f"{W}rPr")
-        hrFonts = etree.SubElement(hrPr, f"{W}rFonts")
-        for fa in ("ascii", "hAnsi", "eastAsia", "cs"):
-            hrFonts.set(f"{W}{fa}", "Times New Roman")
-        etree.SubElement(hrPr, f"{W}i")
-        hcol = etree.SubElement(hrPr, f"{W}color")
-        hcol.set(f"{W}val", "0563C1")
-        hsz = etree.SubElement(hrPr, f"{W}sz")
-        hsz.set(f"{W}val", "25")
-        hszCs = etree.SubElement(hrPr, f"{W}szCs")
-        hszCs.set(f"{W}val", "25")
-        hu = etree.SubElement(hrPr, f"{W}u")
-        hu.set(f"{W}val", "single")
-        ht = etree.SubElement(hr, f"{W}t")
-        ht.text = title_text
 
-        # Trailing black period outside hyperlink
-        pr = etree.SubElement(p, f"{W}r")
-        prPr = etree.SubElement(pr, f"{W}rPr")
-        prFonts = etree.SubElement(prPr, f"{W}rFonts")
-        for fa in ("ascii", "hAnsi", "eastAsia", "cs"):
-            prFonts.set(f"{W}{fa}", "Times New Roman")
-        psz = etree.SubElement(prPr, f"{W}sz")
-        psz.set(f"{W}val", "25")
-        pszCs = etree.SubElement(prPr, f"{W}szCs")
-        pszCs.set(f"{W}val", "25")
-        pt = etree.SubElement(pr, f"{W}t")
-        pt.text = "."
+        # 4 styled black non-underlined runs inside ONE full-line hyperlink
+        for txt_val, is_b, is_i, preserve_sp in (
+            (num_text, True, False, True),
+            (author_text, False, False, True),
+            (title_text, False, True, False),
+            (".", False, False, False),
+        ):
+            rr = etree.SubElement(hyp, f"{W}r")
+            _set_run_black_no_underline(rr, bold=is_b, italic=is_i, sz="25")
+            tt = etree.SubElement(rr, f"{W}t")
+            if preserve_sp:
+                tt.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+            tt.text = txt_val
+
+        bm_e = etree.SubElement(p, f"{W}bookmarkEnd")
+        bm_e.set(f"{W}id", bm_id)
 
         converted += 1
-        print(f"  Embedded link {ref_bms[0]:6s} -> {title_text[:55]}...")
+        print(f"  Full-line black link {bm_name:6s} -> {num_text}{author_text[:30]}... | {title_text[:38]}...")
 
-    assert converted == 14, f"Expected 14 embedded external links, got {converted}"
+    assert converted == 14, f"Expected 14 full-line external links, got {converted}"
     return converted
 
 
@@ -336,6 +511,9 @@ def main():
     for k, fn in DIAGRAM_MAP.items():
         fp = PNG_DIR / fn
         assert fp.exists(), f"Missing Draw.io PNG: {fp}"
+    for k, fn in MOCKUP_MAP.items():
+        fp = MOCKUP_DIR / fn
+        assert fp.exists(), f"Missing UI mockup PNG: {fp}"
 
     with zipfile.ZipFile(SRC_DOCX, "r") as zin:
         doc_xml = etree.fromstring(zin.read("word/document.xml"))
@@ -346,15 +524,26 @@ def main():
         n_unwrapped = unwrap_green_callouts(doc_xml)
         assert n_unwrapped == 2, f"Expected 2 green callout boxes, unwrapped {n_unwrapped}"
 
-        # 2. Swap all 17 diagram PNGs + resize extents proportionally
+        # 1b. Remove Ch1 intro paragraph (Image 1)
+        remove_ch1_intro_paragraph(doc_xml)
+
+        # 2. Swap all 17 Draw.io PNGs + 12 fixed UI mockup PNGs
         ps = doc_xml.xpath("//w:body/w:p", namespaces=NS)
         media_replacements = {}  # zip_path -> bytes
-        swapped = 0
+        swapped_diagrams = 0
+        swapped_mockups = 0
+        all_maps = [(DIAGRAM_MAP, PNG_DIR, "diag"), (MOCKUP_MAP, MOCKUP_DIR, "ui")]
         for i in range(1, len(ps)):
             cap_text = "".join(ps[i].xpath(".//w:t/text()", namespaces=NS)).strip()
-            matched_key = next((k for k in DIAGRAM_MAP if cap_text.startswith(k)), None)
-            if not matched_key:
+            matched = None
+            for mp, fdir, kind in all_maps:
+                mk = next((k for k in mp if cap_text.startswith(k)), None)
+                if mk:
+                    matched = (mk, mp[mk], fdir, kind)
+                    break
+            if not matched:
                 continue
+            matched_key, fname, fdir, kind = matched
             prev = ps[i - 1]
             blips = prev.xpath(".//*[local-name()='blip']/@*[local-name()='embed']")
             exts = prev.xpath(".//*[local-name()='extent']")
@@ -364,7 +553,7 @@ def main():
             target = rel_map.get(rid)
             if not target:
                 continue
-            png_path = PNG_DIR / DIAGRAM_MAP[matched_key]
+            png_path = fdir / fname
             png_bytes = png_path.read_bytes()
             with Image.open(png_path) as im:
                 pw, ph = im.size
@@ -381,18 +570,25 @@ def main():
 
             zip_media_path = "word/" + target.lstrip("/")
             media_replacements[zip_media_path] = png_bytes
-            swapped += 1
-            print(f"  OK {matched_key:11s} -> {DIAGRAM_MAP[matched_key]:32s} | {pw}x{ph} -> {cx/360000:.2f}x{cy/360000:.2f} cm | {len(png_bytes):,} B")
+            if kind == "diag":
+                swapped_diagrams += 1
+            else:
+                swapped_mockups += 1
+            print(f"  OK [{kind:4s}] {matched_key:11s} -> {fname:36s} | {pw}x{ph} -> {cx/360000:.2f}x{cy/360000:.2f} cm | {len(png_bytes):,} B")
 
-        assert swapped == 17, f"Expected 17 swapped diagrams, got {swapped}"
+        assert swapped_diagrams == 17, f"Expected 17 swapped diagrams, got {swapped_diagrams}"
+        assert swapped_mockups == 12, f"Expected 12 swapped UI mockups, got {swapped_mockups}"
 
         # 3. Harmonize all remaining green fills/text/borders in document.xml to academic Navy/Pale-Blue
         n_recolored = recolor_xml_element(doc_xml)
         print(f"  Recolored {n_recolored} XML color attributes (green -> Navy/Ice-Blue)")
 
-        # 3b. Embed all 14 external reference URLs directly into italic titles & left-align Ref_1..Ref_15
+        # 3b. Style body internal [k] -> Ref_k links as black #000000, no underline
+        style_body_internal_ref_links_black(doc_xml)
+
+        # 3c. Wrap entire Ref_2..Ref_15 lines in external black non-underlined hyperlinks & left-align Ref_1..Ref_15
         n_refs = embed_reference_links_in_text(doc_xml, rels_xml)
-        print(f"  Embedded {n_refs} external reference links into anchor text (left-aligned Ref_1..Ref_15)")
+        print(f"  Embedded {n_refs} full-line black non-underlined external reference links (left-aligned Ref_1..Ref_15)")
 
         # 4. Build updated XML parts (including rels, header3.xml, footer3.xml, styles.xml)
         override_parts = {
